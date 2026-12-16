@@ -21,7 +21,13 @@ Supabase를 연결하지 않으면 브라우저 `localStorage` 기반 데모 데
 
 ## 배포
 
-Vercel에서 이 저장소를 가져와 배포할 수 있습니다. `vercel.json`이 SPA 경로를 `index.html`로 연결합니다. Supabase를 사용하는 경우 프로젝트 URL과 anon key를 Vercel 환경 변수로 등록하고 재배포하세요.
+프로덕션 사이트: https://morrow-notes-nine.vercel.app/
+
+GitHub 저장소: https://github.com/juju1105/morrow-notes
+
+Vercel 프로젝트는 GitHub `main` 브랜치에 연결되어 있습니다. `vercel.json`이 SPA 경로를 `index.html`로 연결합니다. Vercel의 Project Settings → Environment Variables에서 `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`를 Production, Preview에 등록한 뒤 재배포하면 원격 CRUD가 동작합니다.
+
+현재 Supabase 테이블은 학습용 공개 읽기/쓰기 정책을 사용합니다. 따라서 이 배포는 민감하거나 비공개인 개인 기록을 저장하는 용도로 사용하지 마세요. 실제 사용자 데이터를 다루려면 Supabase Auth와 사용자별 RLS 정책을 먼저 적용해야 합니다.
 
 ## 사용 기술
 
