@@ -1,0 +1,1 @@
+import { Button } from '../components/UI';export default function NotFound(){return <main className="not-found"><span>404</span><h1>이 페이지는 잠시 길을 잃었어요.</h1><p>주소를 다시 확인하거나 보관함으로 돌아가 주세요.</p><Button to="/">처음으로 돌아가기</Button></main>}

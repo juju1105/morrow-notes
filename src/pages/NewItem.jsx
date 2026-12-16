@@ -1,0 +1,2 @@
+import { useNavigate } from 'react-router-dom';import { ItemForm } from '../components/ItemForm';import { useToast } from '../components/Toast';import { itemApi } from '../lib/items';
+export default function NewItem(){const nav=useNavigate(),notify=useToast();return <main className="page-shell form-page"><ItemForm onSubmit={async values=>{const item=await itemApi.create(values);notify('기록을 저장했습니다.');nav(`/items/${item.id}`)}}/></main>}
