@@ -84,6 +84,9 @@ npm run preview
 
 ## Supabase 연결
 
+로그인/회원가입은 Supabase Auth 이메일·비밀번호 방식을 사용합니다. `/login`에서 계정을 만들고 로그인하면 홈과 메모 CRUD 경로가 보호됩니다. `supabase/schema.sql`은 `user_id`와 사용자별 RLS 정책을 설정하므로 각 계정은 자신의 기록만 조회·변경할 수 있습니다. 프로젝트 SQL Editor에서 이 스키마를 적용한 뒤, Supabase Authentication의 Site URL 및 Redirect URLs에 로컬 주소와 배포 주소를 등록하세요. 이메일 확인이 켜져 있으면 가입 확인 링크를 눌러야 로그인할 수 있습니다.
+
+
 1. Supabase 프로젝트를 만들고 SQL Editor에서 [`supabase/schema.sql`](supabase/schema.sql)을 실행합니다.
 2. 환경 변수 파일을 복사합니다.
 
@@ -113,6 +116,34 @@ npm run preview
 - 호스팅: Vercel, GitHub `main` 브랜치 연결
 
 Vercel 프로젝트 환경 변수의 Production과 Preview 환경에 `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`를 등록합니다. GitHub `main`에 변경을 푸시하면 Vercel이 새 배포를 시작합니다. [`vercel.json`](vercel.json)은 SPA의 모든 경로를 `index.html`로 연결합니다.
+
+## 학습 목표 설명 가이드
+
+### 컴포넌트를 나눈 이유
+
+컴포넌트는 화면을 역할과 재사용 단위로 나눠 변경 영향을 제한하고, 각 부분을 독립적으로 읽고 조합하기 위해 사용했습니다. `pages`는 라우트별 화면과 화면 흐름을 담당하고, `components`는 버튼·메모 카드·폼·로딩/에러/빈 상태처럼 여러 화면에서 반복되는 UI를 담당합니다. 예를 들어 `ItemGrid`와 `ItemCard`는 목록과 홈에서 같은 메모 표현을 공유합니다. 데이터 조회와 상태 흐름은 `hooks` 및 `lib`로 옮겨 화면 마크업과 분리했습니다.
+
+### props와 state, 상태를 둔 위치
+
+`props`는 부모가 자식에게 전달하는 입력이며 자식이 직접 소유하거나 임의로 바꾸지 않습니다. `state`는 컴포넌트가 관리하는 값으로, 바뀌면 해당 컴포넌트와 하위 UI가 다시 렌더링됩니다. 검색어와 분류는 목록 화면에, 폼 입력은 `ItemForm`에, 로딩·오류·조회한 기록은 `useItems`/`useItem` 훅에 두었습니다. 여러 화면에서 쓰는 로그인 사용자와 전역 알림은 각각 Auth Context와 Toast Context에 두었습니다. 부모는 이벤트 핸들러를 props로 전달하고 자식이 이벤트를 발생시키는 하향 데이터 전달 흐름을 사용합니다.
+
+### useEffect와 데이터 요청
+
+`useEffect`는 렌더링이 화면에 반영된 뒤 외부 시스템과 동기화할 때 사용합니다. 의존성 배열의 값이 바뀌면 다시 실행되고, 빈 배열이면 마운트 시 실행됩니다(개발 모드의 Strict Mode에서는 확인 목적으로 추가 실행될 수 있습니다). `useItems`는 마운트 후 `refresh`를 호출해 목록을 요청하고, `useItem(id)`는 `id`가 바뀔 때 해당 상세 데이터를 다시 요청합니다. 요청 시작 때 로딩을 켜고, 성공 때 데이터를 저장하며, 실패 때 오류를 저장하고, 완료 시 로딩을 끕니다. `AuthProvider`는 최초 세션 조회와 Supabase 인증 변경 구독을 연결하고 언마운트 때 구독을 정리합니다.
+
+### 비동기 상태를 UI로 표현
+
+각 조회 훅은 데이터와 함께 `loading` 및 `error`를 보관합니다. 페이지는 이 상태에 따라 공통 `Loading`, `ErrorState`, `EmptyState` 또는 실제 목록/상세를 렌더링합니다. 저장·수정·삭제는 요청 중 버튼을 비활성화하거나 진행 문구를 보여주고, 성공 시 상세/목록으로 이동하며 전역 토스트를 띄웁니다. 실패하면 폼 또는 토스트에 오류를 표시합니다. 빈 상태는 요청 성공 후 결과가 0개일 때만 표시합니다.
+
+### 기능 하나의 흐름: 메모 등록
+
+1. `/items/new` 라우트가 `NewItem` 페이지를 렌더링하며, 로그인하지 않았다면 `ProtectedRoute`가 `/login`으로 보냅니다.
+2. `NewItem`이 공통 `ItemForm`을 배치하고, `onSubmit` 함수를 props로 전달합니다.
+3. `ItemForm`의 controlled input은 입력 state를 갱신합니다. 값 변화가 미리보기와 유효성 메시지 렌더링으로 이어집니다.
+4. 제출 이벤트에서 `NewItem`의 핸들러가 `itemApi.create`를 호출합니다. Supabase 요청은 현재 세션의 JWT를 사용하고, `user_id` 기본값과 RLS 정책이 소유자 범위를 적용합니다.
+5. 성공하면 토스트 state와 URL이 바뀌고 상세 라우트가 렌더링됩니다. 실패하면 폼의 오류 UI가 갱신됩니다.
+
+목록 검색/분류, 폼 입력/미리보기, 로딩/에러/빈 상태, 저장 후 이동/토스트가 각각 사용자 이벤트 또는 비동기 결과에서 React 렌더링으로 이어지는 지점입니다.
 
 ## 프로젝트 구조
 
