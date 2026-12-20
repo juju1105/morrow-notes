@@ -68,6 +68,27 @@
 
 Supabase 환경 변수가 없으면 `localStorage` 데모 저장소를 사용합니다. 이 경우 데이터는 현재 브라우저에만 저장됩니다. Supabase 환경 변수를 설정하면 로그인과 원격 `items` 테이블을 사용합니다.
 
+## Supabase를 선택한 이유와 Firebase 비교
+
+이 프로젝트의 핵심 데이터는 제목·내용·분류·즐겨찾기·작성 시각·소유자처럼 형태가 일정한 메모 한 종류입니다. 이를 `items` 테이블의 한 행으로 표현하는 편이 자연스러워 PostgreSQL 기반의 Supabase를 선택했습니다. SQL 스키마에서 필수값과 기본값을 명시하고, `user_id`에 현재 로그인 사용자를 연결할 수 있습니다. Supabase Auth와 Postgres가 한 프로젝트에 있어 React에서는 Supabase JS 클라이언트로 이메일 인증과 테이블 CRUD를 이어 붙이고, RLS 정책으로 같은 테이블에 사용자별 접근 제한을 적용했습니다. [Supabase RLS 문서](https://supabase.com/docs/guides/database/postgres/row-level-security)
+
+Firebase를 선택했다면 Cloud Firestore의 컬렉션과 문서로 메모를 저장하고, Firebase Authentication과 Firestore Security Rules로 사용자를 구분했을 것입니다. Firestore는 계층형 문서 구조와 실시간 리스너가 강점이라 데이터가 중첩되어 있거나 오프라인·실시간 동기화가 중심인 앱에 잘 맞습니다. 이 앱처럼 단일 목록형 데이터를 다루는 경우에도 충분히 구현할 수 있지만, 문서 경로와 `ownerId` 필드, Rules에 맞는 조회 조건을 함께 설계해야 합니다. Firestore 규칙은 결과를 필터링하는 기능이 아니라 쿼리 전체를 허용하거나 거부하므로, 쿼리 조건과 보안 규칙을 함께 맞춰야 합니다. [Firestore 데이터 모델](https://firebase.google.com/docs/firestore/data-model), [Firestore 쿼리와 보안 규칙](https://firebase.google.com/docs/firestore/security/rules-query)
+
+| 비교 기준 | Supabase — 이 프로젝트에서 선택 | Firebase — 대안 |
+| --- | --- | --- |
+| 데이터 모델 | PostgreSQL 테이블과 행. `items` 스키마, `NOT NULL`, 기본값, UUID 소유자 컬럼을 SQL로 표현 | Firestore 컬렉션과 문서. 필드 구성이 유연하고 중첩 문서·하위 컬렉션을 구성할 수 있음 |
+| 사용자별 접근 | SQL RLS 정책에서 `auth.uid() = user_id`를 조회·추가·수정·삭제별로 적용 | Firebase Authentication UID를 기준으로 Firestore Security Rules를 작성하고 쿼리도 규칙을 만족하도록 설계 |
+| React 데이터 처리 | Supabase JS의 `from('items')` API로 목록과 단건 조회 및 CRUD 처리 | Firebase Web SDK의 컬렉션·문서 API와 query, snapshot listener 사용 |
+| 이 앱에 맞았던 점 | 한 종류의 구조화된 데이터와 SQL 테이블, 사용자별 RLS 학습 흐름을 한 곳에서 확인 가능 | 실시간 변경 반영이나 오프라인 우선 사용이 핵심 요구가 아니어서 문서 구조의 장점을 충분히 쓰지 않음 |
+
+### Supabase를 쓰며 어려웠던 점
+
+1. **기존 행에 소유자 붙이기:** 공개 CRUD 시절의 행에는 `user_id`가 없었습니다. 바로 `NOT NULL`로 바꾸면 기존 행 때문에 마이그레이션이 실패합니다. 기존 계정이 하나일 때만 그 계정에 연결하고, 여러 계정이면 자동으로 소유자를 추측하지 않고 중단하도록 SQL 마이그레이션을 작성했습니다.
+2. **권한과 RLS를 함께 맞추기:** RLS 정책만 추가해도 테이블 권한이 자동으로 해결되는 것은 아닙니다. 익명 역할의 권한을 회수하고 `authenticated`에 CRUD 권한을 준 다음, 각 작업별로 `using`과 `with check` 조건을 설정해야 했습니다. 정책이 잘못되면 데이터가 없는 것처럼 보이거나 요청 권한 오류가 생길 수 있어 SQL Editor에서 확인했습니다.
+3. **인증과 배포 URL 연결:** 로그인 UI만 만들어서는 이메일 확인이 끝나지 않습니다. Supabase Auth의 Site URL과 Redirect URLs에 로컬·배포 주소를 등록해야 가입 확인 후 앱으로 돌아옵니다. 확인 메일 전송 설정은 데이터 CRUD와 별도이므로 SMTP 설정도 확인해야 했습니다. 이 프로젝트에서는 배포 URL과 로컬 URL을 허용 목록에 등록하고, 사용자별 테이블 정책을 실제 배포 환경에 적용했습니다.
+
+이 선택은 단일 CRUD 미션에서 데이터 구조와 접근 정책을 SQL로 보여주기 위한 결정입니다. 실시간·오프라인 동기화가 핵심인 제품이라면 Firebase를 선택하는 편이 더 적절할 수 있습니다.
+
 ## 로컬 실행
 
 Node.js와 npm이 준비된 환경에서 프로젝트 폴더로 이동해 실행합니다.
