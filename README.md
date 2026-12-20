@@ -1,6 +1,6 @@
 # morrow — 개인 기록 관리 도구
 
-아이디어, 업무 메모, 학습 내용을 한곳에 저장하고 검색하는 React SPA입니다. 검색과 분류로 필요한 기록을 찾고, 작성 폼의 실시간 미리보기로 입력 내용을 확인할 수 있습니다. Supabase를 연결하면 브라우저를 바꿔도 데이터가 유지되는 원격 CRUD를 사용할 수 있습니다.
+아이디어, 업무 메모, 학습 내용을 한곳에 저장하고 검색하는 React SPA입니다. Supabase Auth로 로그인하고, 사용자별로 분리된 기록을 원격에서 등록·조회·수정·삭제할 수 있습니다. 검색과 분류, 작성 폼의 실시간 미리보기를 제공합니다.
 
 ## 화면 미리보기
 
@@ -55,16 +55,18 @@
 | `/items/:id` | 기록 상세 |
 | `/items/:id/edit` | 기록 수정 |
 | `/about` | 서비스 소개 |
+| `/login` | 회원가입 및 로그인 |
 | `*` | Not Found |
 
 ## 기술 스택
 
 - React 18, Vite, JavaScript
 - React Router — SPA 라우팅
-- Supabase JS — 원격 데이터 조회와 CRUD
+- Supabase JS — 이메일/비밀번호 인증 및 원격 데이터 CRUD
+- React Context — 로그인 사용자와 전역 토스트 상태
 - Lucide React, CSS
 
-Supabase 환경 변수가 없으면 `localStorage` 데모 저장소를 사용합니다. 이 경우 데이터는 현재 브라우저에만 저장됩니다. Supabase 환경 변수를 설정하면 원격 `items` 테이블을 사용합니다.
+Supabase 환경 변수가 없으면 `localStorage` 데모 저장소를 사용합니다. 이 경우 데이터는 현재 브라우저에만 저장됩니다. Supabase 환경 변수를 설정하면 로그인과 원격 `items` 테이블을 사용합니다.
 
 ## 로컬 실행
 
@@ -84,7 +86,7 @@ npm run preview
 
 ## Supabase 연결
 
-로그인/회원가입은 Supabase Auth 이메일·비밀번호 방식을 사용합니다. `/login`에서 계정을 만들고 로그인하면 홈과 메모 CRUD 경로가 보호됩니다. `supabase/schema.sql`은 `user_id`와 사용자별 RLS 정책을 설정하므로 각 계정은 자신의 기록만 조회·변경할 수 있습니다. 프로젝트 SQL Editor에서 이 스키마를 적용한 뒤, Supabase Authentication의 Site URL 및 Redirect URLs에 로컬 주소와 배포 주소를 등록하세요. 이메일 확인이 켜져 있으면 가입 확인 링크를 눌러야 로그인할 수 있습니다.
+로그인/회원가입은 Supabase Auth 이메일·비밀번호 방식을 사용합니다. `/login`에서 계정을 만들고 로그인하면 홈과 메모 CRUD 경로가 보호됩니다. `supabase/schema.sql`은 `user_id`와 사용자별 RLS 정책을 설정하므로 각 계정은 자신의 기록만 조회·변경할 수 있습니다. 프로젝트 SQL Editor에서 이 스키마를 적용하고 Authentication의 Site URL 및 Redirect URLs를 설정하세요. 이 프로젝트에는 배포 주소와 `http://localhost:5173/**`가 등록되어 있습니다. 이메일 확인이 켜져 있으면 가입 확인 후 로그인할 수 있습니다.
 
 
 1. Supabase 프로젝트를 만들고 SQL Editor에서 [`supabase/schema.sql`](supabase/schema.sql)을 실행합니다.
@@ -107,7 +109,21 @@ npm run preview
 
 ### 데이터 접근 범위
 
-현재 `items` 테이블은 과제 시연을 위해 인증 없이 공개 읽기·쓰기 정책을 사용합니다. 배포 사이트를 방문할 수 있는 사람은 기록을 조회·추가·수정·삭제할 수 있습니다. 이 설정은 과제용이며 비공개 개인 기록이나 민감한 정보를 저장하는 용도로 쓰지 마세요. 실제 사용자 데이터를 다루기 전에는 Supabase Auth와 사용자별 RLS 정책을 적용해야 합니다.
+`items` 테이블은 RLS를 활성화하고 로그인 사용자 본인의 `user_id`와 일치하는 행만 읽고 쓸 수 있게 했습니다. 새 기록은 Supabase의 `auth.uid()` 기본값으로 소유자를 설정합니다. 이전 행이 있을 때는 계정이 하나로 확인될 경우에만 해당 계정에 연결하고, 계정이 여러 개면 마이그레이션이 중단되도록 했습니다.
+
+## 배포 CRUD 검증
+
+프로덕션 사이트에서 로그인한 상태로 목록 조회, 새 기록 등록, 등록한 기록 상세 조회, 기존 테스트 기록 수정까지 확인했습니다. 등록과 수정 요청은 Supabase 원격 `items` 테이블에 반영되며, 등록 성공 뒤 상세 화면으로 이동하고 수정 성공 뒤 바뀐 제목이 상세 화면에 표시됩니다.
+
+| 단계 | 검증 결과 | 화면·코드 근거 |
+| --- | --- | --- |
+| 목록 | 배포 사이트 로그인 후 `/items`에서 원격 기록 조회 확인 | [목록 화면 예시](screenshots/items.png), [목록 요청](src/lib/items.js) |
+| 등록 | 배포 사이트 폼 제출 성공, 새 상세 경로로 이동 확인 | [작성 폼 예시](screenshots/items-form.png), [저장 완료 예시](screenshots/item-detail2.png), [등록 요청](src/lib/items.js) |
+| 상세 | 새 기록의 상세 라우트에서 원격 조회 확인 | [상세 화면 예시](screenshots/item-detail2.png), [상세 조회 훅](src/hooks/useItems.js) |
+| 수정 | 배포 사이트에서 임시 테스트 기록의 제목 변경과 상세 갱신 확인 | [수정 폼](src/pages/Edit.jsx), [수정 요청](src/lib/items.js) |
+| 삭제 | 삭제 요청과 목록 이동은 구현되어 있음. 배포에서 삭제 완료 확인은 남아 있음 | [삭제 요청](src/lib/items.js), [사용자별 RLS 정책](supabase/schema.sql) |
+
+현재 `screenshots/`에 있는 이미지는 UI 흐름 예시입니다. 실제 배포에서 등록·수정을 확인한 기록은 임시 검증 데이터이며, 삭제 확인 후 정리합니다. 삭제까지 마치면 최신 목록 화면 캡처를 추가해 전체 CRUD 검증을 완료합니다.
 
 ## 배포
 
@@ -150,6 +166,7 @@ Vercel 프로젝트 환경 변수의 Production과 Preview 환경에 `VITE_SUPAB
 ```text
 src/
   components/  공통 레이아웃, 상태 UI, 폼, 카드, 토스트
+  contexts/    인증 사용자 전역 상태
   hooks/       목록 및 상세 데이터 조회 훅
   lib/         Supabase 클라이언트와 데이터 저장소
   pages/       라우트별 화면
