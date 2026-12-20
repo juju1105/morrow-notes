@@ -68,6 +68,21 @@
 
 Supabase 환경 변수가 없으면 `localStorage` 데모 저장소를 사용합니다. 이 경우 데이터는 현재 브라우저에만 저장됩니다. Supabase 환경 변수를 설정하면 로그인과 원격 `items` 테이블을 사용합니다.
 
+## 로그인과 비밀번호 보호 흐름
+
+### 로그인할 때
+
+1. [Login 페이지](src/pages/Login.jsx)의 이메일·비밀번호 입력은 controlled input이며, 제출 전 이메일 형식과 비밀번호 최소 길이를 검사합니다. `type="password"`는 화면에서 문자를 가릴 뿐, 그 자체가 암호화는 아닙니다.
+2. 제출하면 [Auth Context](src/contexts/AuthContext.jsx)의 `signIn`이 `supabase.auth.signInWithPassword({ email, password })`를 호출합니다. 앱은 비밀번호를 자체 DB나 `localStorage`에 기록하지 않습니다.
+3. 브라우저와 Supabase Auth 사이 요청은 HTTPS/TLS로 전송 중 보호됩니다. 비밀번호는 Supabase Auth가 검증하고, Supabase는 password-based 계정의 비밀번호를 bcrypt 해시로 저장합니다. 해시는 원래 비밀번호로 복호화하는 암호문이 아니므로, 로그인 때 입력값의 해시를 저장값과 검증하는 방식입니다. [Supabase password Auth 문서](https://supabase.com/docs/guides/auth/passwords)
+4. 로그인 성공 시 Auth가 session을 반환합니다. session에는 API 요청에 쓰이는 짧은 수명의 access token(JWT)과 갱신용 refresh token이 들어갑니다. Supabase JS는 기본 설정에서 session을 브라우저 localStorage에 보관하고 만료 전 갱신합니다. [Supabase session 설명](https://supabase.com/docs/guides/auth/sessions), [JavaScript 클라이언트 기본 설정](https://supabase.com/docs/reference/javascript/auth)
+5. `AuthProvider`는 최초 `getSession()` 결과와 `onAuthStateChange` 이벤트로 `user` 및 `loading` state를 갱신합니다. `ProtectedRoute`는 세션 확인 중 로딩 UI를, 로그인 전에는 `/login` 이동을, 로그인 후에는 요청한 화면을 보여줍니다.
+6. 로그인한 뒤 기록 API를 호출하면 Supabase JS가 session token을 요청에 포함합니다. Postgres RLS가 토큰의 사용자 ID(`auth.uid()`)와 각 행의 `user_id`가 같은지 확인한 뒤 읽기·쓰기 작업을 허용합니다.
+
+회원가입은 같은 입력 폼에서 `supabase.auth.signUp()`을 사용하며, 이메일 확인이 켜져 있으면 확인 메일을 보낸 후 확인된 계정으로 로그인합니다. 가입 확인 URL은 Auth의 Redirect URLs 허용 목록에 있어야 합니다. 이 앱은 Supabase가 비밀번호 해싱과 인증을 맡고, React는 폼 입력·요청 상태·세션에 따른 화면 전환을 담당합니다.
+
+이 방식에서 비밀번호를 앱 코드가 먼저 별도 암호화해 보내지는 않습니다. 전송은 HTTPS/TLS, 저장 시 비밀번호 보호는 Supabase Auth의 bcrypt 해싱, 로그인 후 API 권한 확인은 JWT와 RLS가 각각 맡습니다. 브라우저 session 저장소는 별도 계층이므로, 이 SPA에서는 XSS를 막는 안전한 렌더링과 제3자 스크립트 관리도 중요합니다.
+
 ## Supabase를 선택한 이유와 Firebase 비교
 
 이 프로젝트의 핵심 데이터는 제목·내용·분류·즐겨찾기·작성 시각·소유자처럼 형태가 일정한 메모 한 종류입니다. 이를 `items` 테이블의 한 행으로 표현하는 편이 자연스러워 PostgreSQL 기반의 Supabase를 선택했습니다. SQL 스키마에서 필수값과 기본값을 명시하고, `user_id`에 현재 로그인 사용자를 연결할 수 있습니다. Supabase Auth와 Postgres가 한 프로젝트에 있어 React에서는 Supabase JS 클라이언트로 이메일 인증과 테이블 CRUD를 이어 붙이고, RLS 정책으로 같은 테이블에 사용자별 접근 제한을 적용했습니다. [Supabase RLS 문서](https://supabase.com/docs/guides/database/postgres/row-level-security)
